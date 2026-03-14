@@ -6,6 +6,7 @@
  */
 
 import { BootScene } from './scenes/BootScene.js';
+import { MenuScene } from './scenes/MenuScene.js';
 import { GameScene } from './scenes/GameScene.js';
 
 const config = {
@@ -20,7 +21,7 @@ const config = {
       debug: false,         // set true to see physics hitboxes
     },
   },
-  scene: [BootScene, GameScene],
+  scene: [BootScene, MenuScene, GameScene],
 };
 
 // Game singleton — no need to store a reference for the MVP

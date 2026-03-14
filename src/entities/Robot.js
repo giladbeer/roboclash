@@ -16,7 +16,8 @@
  * └───────────────────────────────────────────────────────────────────────┘
  */
 
-import { Laser } from './Laser.js';
+import { Laser }   from './Laser.js';
+import { Missile } from './Missile.js';
 
 // ─── Base stats ────────────────────────────────────────────────────────────
 
@@ -33,8 +34,10 @@ const BASE_STATS = {
   jumpVelocity:  -600,        // negative = upward
   meleeDamage:    12,
   laserDamage:    18,
+  missileDamage:  35,
   meleeCooldown:  550,        // ms between melee swings
   laserCooldown:  700,        // ms between laser shots
+  missileCooldown: 2000,      // ms between missile launches
   armor:            0,        // flat damage reduction (future gear modifier)
 };
 
@@ -61,10 +64,12 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
 
     // ── Identity ────────────────────────────────────────────────────────
-    this.robotName       = config.name;
-    this.laserTextureKey = config.laserTextureKey;
-    this.inputHandler    = config.inputHandler;
-    this.lasers          = config.lasers;
+    this.robotName          = config.name;
+    this.laserTextureKey    = config.laserTextureKey;
+    this.missileTextureKey  = config.missileTextureKey;
+    this.inputHandler       = config.inputHandler;
+    this.lasers             = config.lasers;
+    this.missiles           = config.missiles;
 
     // ── Stats (base + optional gear overrides at spawn) ─────────────────
     this.stats  = { ...BASE_STATS, ...(config.stats ?? {}) };
@@ -74,6 +79,7 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     this.isAlive             = true;
     this._meleeCooldown      = 0;   // remaining ms on cooldown
     this._laserCooldown      = 0;
+    this._missileCooldown    = 0;
     this._meleeHitWindow     = 0;   // ms the current swing can still connect
     this._meleeHitDealt      = true; // prevents multi-hit in one swing
 
@@ -125,6 +131,37 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     this._meleeHitDealt  = false; // reset so this swing can deal damage once
 
     this._showMeleeEffect();
+    return true;
+  }
+
+  /**
+   * Launches a missile if off cooldown.
+   * Missiles start slow and accelerate, dealing heavy damage on hit.
+   * @returns {boolean} true if a missile was spawned
+   */
+  shootMissile() {
+    if (this._missileCooldown > 0) return false;
+
+    this._missileCooldown = this.stats.missileCooldown;
+
+    const direction = this.flipX ? -1 : 1;
+    const muzzleX   = this.x + direction * 28;
+    const muzzleY   = this.y - 6;
+
+    const missile = new Missile(
+      this.scene,
+      muzzleX, muzzleY,
+      direction,
+      this,
+      this.stats.missileDamage,
+      this.missileTextureKey,
+    );
+    this.missiles.push(missile);
+
+    // Orange launch-flash tint
+    this.setTint(0xff8800);
+    this.scene.time.delayedCall(80, () => { if (this.isAlive) this.clearTint(); });
+
     return true;
   }
 
@@ -208,9 +245,10 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
   // ─── Private helpers ──────────────────────────────────────────────────────
 
   _tickCooldowns(delta) {
-    this._meleeCooldown  = Math.max(0, this._meleeCooldown  - delta);
-    this._laserCooldown  = Math.max(0, this._laserCooldown  - delta);
-    this._meleeHitWindow = Math.max(0, this._meleeHitWindow - delta);
+    this._meleeCooldown   = Math.max(0, this._meleeCooldown   - delta);
+    this._laserCooldown   = Math.max(0, this._laserCooldown   - delta);
+    this._missileCooldown = Math.max(0, this._missileCooldown - delta);
+    this._meleeHitWindow  = Math.max(0, this._meleeHitWindow  - delta);
   }
 
   _processInput() {
@@ -233,8 +271,9 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     }
 
     // Attacks
-    if (input.melee) this.meleeAttack();
-    if (input.laser) this.shootLaser();
+    if (input.melee)   this.meleeAttack();
+    if (input.laser)   this.shootLaser();
+    if (input.missile) this.shootMissile();
   }
 
   /** Position HUD elements above the robot sprite each frame. */

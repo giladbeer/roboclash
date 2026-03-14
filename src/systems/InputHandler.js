@@ -26,11 +26,12 @@ export class InputHandler {
   getState() {
     const K = Phaser.Input.Keyboard;
     return {
-      left:  this.keys.left.isDown,
-      right: this.keys.right.isDown,
-      jump:  K.JustDown(this.keys.jump),
-      melee: K.JustDown(this.keys.melee),
-      laser: K.JustDown(this.keys.laser),
+      left:    this.keys.left.isDown,
+      right:   this.keys.right.isDown,
+      jump:    K.JustDown(this.keys.jump),
+      melee:   K.JustDown(this.keys.melee),
+      laser:   K.JustDown(this.keys.laser),
+      missile: K.JustDown(this.keys.missile),
     };
   }
 }

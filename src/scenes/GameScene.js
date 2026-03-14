@@ -12,9 +12,10 @@
  *   BootScene → GameScene (restarted via SPACE after game over)
  */
 
-import { Robot }         from '../entities/Robot.js';
-import { InputHandler }  from '../systems/InputHandler.js';
-import { CombatSystem }  from '../systems/CombatSystem.js';
+import { Robot }          from '../entities/Robot.js';
+import { InputHandler }   from '../systems/InputHandler.js';
+import { AIInputHandler } from '../systems/AIInputHandler.js';
+import { CombatSystem }   from '../systems/CombatSystem.js';
 
 // ─── Arena constants ─────────────────────────────────────────────────────────
 const ARENA_W      = 960;
@@ -29,9 +30,12 @@ export class GameScene extends Phaser.Scene {
 
   // ─── Lifecycle ──────────────────────────────────────────────────────────
 
-  create() {
-    this._gameOver = false;
-    this._lasers   = [];  // shared pool — robots push in, GameScene ticks/culls
+  create(data) {
+    this._mode      = data?.mode ?? '2p';
+    this._aiHandler = null;
+    this._gameOver  = false;
+    this._lasers    = [];  // shared pool — robots push in, GameScene ticks/culls
+    this._missiles  = [];
 
     this._buildArena();
     this._spawnPlayers();
@@ -41,10 +45,12 @@ export class GameScene extends Phaser.Scene {
   update(time, delta) {
     if (this._gameOver) return;
 
+    if (this._aiHandler) this._aiHandler.tick(delta);
     this._robot1.update(delta);
     this._robot2.update(delta);
 
     this._tickLasers();
+    this._tickMissiles(delta);
     this._checkCombat();
     this._checkWinCondition();
   }
@@ -89,38 +95,55 @@ export class GameScene extends Phaser.Scene {
   _spawnPlayers() {
     // ── Player 1: WASD + F/G ────────────────────────────────────────────
     const input1 = new InputHandler(this, {
-      left:  'A',
-      right: 'D',
-      jump:  'W',
-      melee: 'F',
-      laser: 'G',
+      left:    'A',
+      right:   'D',
+      jump:    'W',
+      melee:   'F',
+      laser:   'G',
+      missile: 'H',
     });
 
-    // ── Player 2: Arrow keys + K/L ───────────────────────────────────────
-    const input2 = new InputHandler(this, {
-      left:  'LEFT',
-      right: 'RIGHT',
-      jump:  'UP',
-      melee: 'K',
-      laser: 'L',
-    });
+    // ── Player 2 input: human or AI ──────────────────────────────────────
+    let input2;
+    if (this._mode === '1p') {
+      this._aiHandler = new AIInputHandler();
+      input2 = this._aiHandler;
+    } else {
+      input2 = new InputHandler(this, {
+        left:    'LEFT',
+        right:   'RIGHT',
+        jump:    'UP',
+        melee:   'K',
+        laser:   'L',
+        missile: 'M',
+      });
+    }
 
     // Spawn robots on opposite sides of the arena, above the ground
     const spawnY = GROUND_TOP - 40; // 40px above ground top → they land cleanly
 
     this._robot1 = new Robot(this, 180, spawnY, 'robot1', {
-      name:            'P1',
-      laserTextureKey: 'laser1',
-      inputHandler:    input1,
-      lasers:          this._lasers,
+      name:               'P1',
+      laserTextureKey:    'laser1',
+      missileTextureKey:  'missile1',
+      inputHandler:       input1,
+      lasers:             this._lasers,
+      missiles:           this._missiles,
     });
 
     this._robot2 = new Robot(this, ARENA_W - 180, spawnY, 'robot2', {
-      name:            'P2',
-      laserTextureKey: 'laser2',
-      inputHandler:    input2,
-      lasers:          this._lasers,
+      name:               this._mode === '1p' ? 'CPU' : 'P2',
+      laserTextureKey:    'laser2',
+      missileTextureKey:  'missile2',
+      inputHandler:       input2,
+      lasers:             this._lasers,
+      missiles:           this._missiles,
     });
+
+    // Give the AI its robot references now that both exist
+    if (this._aiHandler) {
+      this._aiHandler.setContext(this._robot2, this._robot1);
+    }
 
     // P2 starts facing left (toward P1)
     this._robot2.setFlipX(true);
@@ -139,6 +162,17 @@ export class GameScene extends Phaser.Scene {
       laser.update();
       if (!laser.active) {
         this._lasers.splice(i, 1);
+      }
+    }
+  }
+
+  /** Tick all active missiles (with delta for acceleration); prune destroyed ones. */
+  _tickMissiles(delta) {
+    for (let i = this._missiles.length - 1; i >= 0; i--) {
+      const missile = this._missiles[i];
+      missile.update(delta);
+      if (!missile.active) {
+        this._missiles.splice(i, 1);
       }
     }
   }
@@ -169,6 +203,18 @@ export class GameScene extends Phaser.Scene {
         if (CombatSystem.checkLaserHit(laser, robot)) {
           CombatSystem.applyDamage(robot, laser.damage, 'laser');
           laser.destroy(); // one laser, one hit
+          break;
+        }
+      }
+    }
+
+    // ── Missiles ─────────────────────────────────────────────────────────
+    for (const missile of this._missiles) {
+      for (const robot of robots) {
+        if (!robot.isAlive) continue;
+        if (CombatSystem.checkLaserHit(missile, robot)) {
+          CombatSystem.applyDamage(robot, missile.damage, 'missile');
+          missile.destroy(); // triggers explosion effect
           break;
         }
       }
@@ -226,28 +272,34 @@ export class GameScene extends Phaser.Scene {
       fontFamily: 'monospace',
     }).setOrigin(0.5).setDepth(21);
 
-    // Blinking "press SPACE" prompt
+    const promptStyle = { fontSize: '17px', color: '#88bbff', fontFamily: 'monospace' };
+
+    // Blinking "play again" prompt
     const restartPrompt = this.add.text(
-      ARENA_W / 2, ARENA_H / 2 + 70,
-      '[ SPACE  to  Play  Again ]',
-      {
-        fontSize:   '18px',
-        color:      '#88bbff',
-        fontFamily: 'monospace',
-      },
+      ARENA_W / 2, ARENA_H / 2 + 72,
+      '[ SPACE  —  Play  Again ]',
+      promptStyle,
     ).setOrigin(0.5).setDepth(21);
 
     this.tweens.add({
-      targets:  restartPrompt,
-      alpha:    0.1,
-      duration: 550,
-      yoyo:     true,
-      repeat:   -1,
+      targets: restartPrompt, alpha: 0.15, duration: 550, yoyo: true, repeat: -1,
     });
 
-    // Restart on SPACE
+    // Menu prompt
+    this.add.text(
+      ARENA_W / 2, ARENA_H / 2 + 104,
+      '[ ESC  —  Main  Menu ]',
+      { ...promptStyle, color: '#557799' },
+    ).setOrigin(0.5).setDepth(21);
+
+    // SPACE → restart same mode
     this.input.keyboard.once('keydown-SPACE', () => {
-      this.scene.restart();
+      this.scene.start('GameScene', { mode: this._mode });
+    });
+
+    // ESC → back to menu
+    this.input.keyboard.once('keydown-ESC', () => {
+      this.scene.start('MenuScene');
     });
   }
 
@@ -257,11 +309,14 @@ export class GameScene extends Phaser.Scene {
     const style = { fontSize: '11px', color: '#445566', fontFamily: 'monospace' };
 
     this.add.text(8, 8,
-      'P1 ▸  A/D move  •  W jump  •  F melee  •  G laser',
+      'P1 ▸  A/D move  •  W jump  •  F melee  •  G laser  •  H missile',
       style).setDepth(18);
 
-    this.add.text(ARENA_W - 8, 8,
-      'P2 ▸  ←/→ move  •  ↑ jump  •  K melee  •  L laser',
+    const p2hint = this._mode === '1p'
+      ? 'CPU  ▸  AI  controlled'
+      : 'P2 ▸  ←/→ move  •  ↑ jump  •  K melee  •  L laser  •  M missile';
+
+    this.add.text(ARENA_W - 8, 8, p2hint,
       { ...style, align: 'right' }).setOrigin(1, 0).setDepth(18);
   }
 }
