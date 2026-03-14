@@ -1,0 +1,8 @@
+{
+  "name": "robotclash",
+  "version": "1.0.0",
+  "description": "2D robot fighting game built with Phaser 3",
+  "scripts": {
+    "dev": "npx serve ."
+  }
+}
