@@ -1,151 +1,51 @@
 /**
  * BootScene — Generates all procedural textures before the game starts.
  *
- * Using Phaser's Graphics.generateTexture() lets us avoid external image
- * assets while still having recognisable robot silhouettes.
+ * Robot / laser / missile shapes live in TextureFactory so MenuScene can
+ * regenerate them with custom colours without duplicating drawing code.
+ *
+ * Default colours:
+ *   P1  body 0x3377ee (blue)   eye/weapon 0xff8800 (orange)
+ *   P2  body 0xdd3333 (red)    eye/weapon 0x00ffcc (cyan)
  *
  * Future: replace generateTexture() calls with this.load.image() calls
  * pointing at real sprite sheets.
  */
+
+import {
+  generateRobotTexture,
+  generateLaserTexture,
+  generateMissileTexture,
+} from '../utils/TextureFactory.js';
+
 export class BootScene extends Phaser.Scene {
   constructor() {
     super({ key: 'BootScene' });
   }
 
   create() {
-    // Robot textures: (key, bodyColour, eyeColour)
-    this._makeRobotTexture('robot1', 0x3377ee, 0xff8800); // blue  / orange eyes
-    this._makeRobotTexture('robot2', 0xdd3333, 0x00ffcc); // red   / cyan eyes
+    // Robots: (key, bodyColour, eyeColour)
+    generateRobotTexture(this, 'robot1', 0x3377ee, 0xff8800); // blue  / orange eyes
+    generateRobotTexture(this, 'robot2', 0xdd3333, 0x00ffcc); // red   / cyan eyes
 
-    this._makeLaserTexture('laser1', 0xff9900); // orange laser  (P1)
-    this._makeLaserTexture('laser2', 0x00ffcc); // cyan laser    (P2)
+    // Projectiles: colour matches the robot's eye colour so P1/P2 shots are
+    // visually distinct even when body colours look similar at a distance.
+    generateLaserTexture(this, 'laser1', 0xff8800); // orange (P1 eye)
+    generateLaserTexture(this, 'laser2', 0x00ffcc); // cyan   (P2 eye)
 
-    this._makeMissileTexture('missile1', 0xff9900); // orange missile (P1)
-    this._makeMissileTexture('missile2', 0x00ffcc); // cyan missile   (P2)
+    generateMissileTexture(this, 'missile1', 0xff8800); // orange (P1 eye)
+    generateMissileTexture(this, 'missile2', 0x00ffcc); // cyan   (P2 eye)
 
     this._makeGroundTexture();
 
     this.scene.start('MenuScene');
   }
 
-  // ─── Texture generators ──────────────────────────────────────────────────
-
-  /**
-   * Draws a simple humanoid robot using filled rectangles.
-   * The design deliberately reads as "industrial robot" at small sizes.
-   *
-   *  ┌──────┐   head
-   *  │ ◉  ◉ │   visor / eyes
-   *  ├──────┤
-   *  │      ├─  arm / cannon on dominant side
-   *  │torso │
-   *  │      │
-   *  └─┬──┬─┘
-   *    │  │      legs
-   */
-  _makeRobotTexture(key, bodyColour, eyeColour) {
-    const W = 48, H = 72;
-    const g = this.make.graphics({ x: 0, y: 0, add: false });
-
-    // --- Legs ---
-    g.fillStyle(bodyColour);
-    g.fillRect(6,  58, 14, 14);
-    g.fillRect(28, 58, 14, 14);
-
-    // --- Torso ---
-    g.fillStyle(bodyColour);
-    g.fillRect(4, 26, 40, 34);
-
-    // Torso centre panel (slightly darker)
-    g.fillStyle(0x000000, 0.25);
-    g.fillRect(14, 30, 20, 24);
-
-    // --- Head ---
-    g.fillStyle(bodyColour);
-    g.fillRect(8, 2, 32, 26);
-
-    // Head visor background
-    g.fillStyle(0x000000, 0.55);
-    g.fillRect(10, 6, 28, 14);
-
-    // Eyes / sensor lights
-    g.fillStyle(eyeColour);
-    g.fillRect(13, 9, 9, 6);
-    g.fillRect(26, 9, 9, 6);
-
-    // --- Arm cannon (right side of texture = facing-right dominant hand) ---
-    g.fillStyle(bodyColour);
-    g.fillRect(40, 32, 12, 10); // upper arm brace
-    g.fillStyle(0x223344);
-    g.fillRect(42, 34, 8,  6);  // barrel
-
-    g.generateTexture(key, W, H);
-    g.destroy();
-  }
-
-  /**
-   * Tiny glowing bolt: bright core + translucent outer glow.
-   */
-  _makeLaserTexture(key, colour) {
-    const g = this.make.graphics({ x: 0, y: 0, add: false });
-
-    // outer glow
-    g.fillStyle(colour, 0.4);
-    g.fillRect(0, 0, 24, 8);
-
-    // bright core
-    g.fillStyle(colour, 1);
-    g.fillRect(2, 2, 20, 4);
-
-    // white hot centre
-    g.fillStyle(0xffffff, 0.9);
-    g.fillRect(4, 3, 16, 2);
-
-    g.generateTexture(key, 24, 8);
-    g.destroy();
-  }
-
-  /**
-   * Elongated rocket with nose cone, body fins, and exhaust glow.
-   * Reads clearly at game size (40×14 px).
-   *
-   *  ░░░▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓████  ← body + bright nose
-   *  ░░░▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓████
-   *  ░░░▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓████
-   *  ^exhaust        stripe                ^nose
-   *  top/bottom fins at tail
-   */
-  _makeMissileTexture(key, colour) {
-    const W = 40, H = 14;
-    const g = this.make.graphics({ x: 0, y: 0, add: false });
-
-    // Top and bottom fins at the tail
-    g.fillStyle(colour);
-    g.fillRect(4, 0, 10, 3);
-    g.fillRect(4, 11, 10, 3);
-
-    // Exhaust glow at tail
-    g.fillStyle(0xff6600, 0.9);
-    g.fillRect(0, 4, 8, 6);
-
-    // Main body
-    g.fillStyle(colour);
-    g.fillRect(5, 2, 26, 10);
-
-    // Dark detail stripe along centre of body
-    g.fillStyle(0x000000, 0.3);
-    g.fillRect(9, 5, 18, 4);
-
-    // Bright nose cone
-    g.fillStyle(0xffffff, 0.85);
-    g.fillRect(29, 4, 11, 6);
-
-    g.generateTexture(key, W, H);
-    g.destroy();
-  }
+  // ─── Ground ───────────────────────────────────────────────────────────────
 
   /**
    * Tiled floor slab with a highlight strip along the top edge.
+   * Not colour-parametrised — stays inline rather than going to TextureFactory.
    */
   _makeGroundTexture() {
     const g = this.make.graphics({ x: 0, y: 0, add: false });

@@ -32,6 +32,8 @@ export class GameScene extends Phaser.Scene {
 
   create(data) {
     this._mode      = data?.mode ?? '2p';
+    this._p1Skill   = data?.p1Skill ?? {};
+    this._p2Skill   = data?.p2Skill ?? {};
     this._aiHandler = null;
     this._gameOver  = false;
     this._lasers    = [];  // shared pool — robots push in, GameScene ticks/culls
@@ -147,6 +149,12 @@ export class GameScene extends Phaser.Scene {
 
     // P2 starts facing left (toward P1)
     this._robot2.setFlipX(true);
+
+    // Apply chosen skills and reset HP to the (possibly modified) max
+    this._robot1.applyGear(this._p1Skill);
+    this._robot1.health = this._robot1.stats.maxHealth;
+    this._robot2.applyGear(this._p2Skill);
+    this._robot2.health = this._robot2.stats.maxHealth;
 
     // Ground colliders — robots stand on the ground tile
     this.physics.add.collider(this._robot1, this._ground);
@@ -292,9 +300,13 @@ export class GameScene extends Phaser.Scene {
       { ...promptStyle, color: '#557799' },
     ).setOrigin(0.5).setDepth(21);
 
-    // SPACE → restart same mode
+    // SPACE → restart same mode with same skills
     this.input.keyboard.once('keydown-SPACE', () => {
-      this.scene.start('GameScene', { mode: this._mode });
+      this.scene.start('GameScene', {
+        mode:     this._mode,
+        p1Skill:  this._p1Skill,
+        p2Skill:  this._p2Skill,
+      });
     });
 
     // ESC → back to menu

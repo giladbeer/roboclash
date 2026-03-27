@@ -291,6 +291,9 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     this._hpBar.setFillStyle(colour);
 
     this._nameLabel.setPosition(this.x, this.y - 64);
+
+    this._hpText.setPosition(this.x + 33, this.y - 52);
+    this._hpText.setText(`${Math.ceil(this.health)}/${this.stats.maxHealth}`);
   }
 
   /** Shows a brief slash graphic on the attack side of the robot. */
@@ -348,6 +351,16 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
       })
       .setOrigin(0.5, 1)
       .setDepth(14);
+
+    // Numeric HP readout to the right of the bar (e.g. "70/100")
+    this._hpText = scene.add
+      .text(x + 33, y - 52, '', {
+        fontSize: '9px',
+        fontFamily: 'monospace',
+        color: '#778899',
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(14);
   }
 
   /** Clean up HUD objects when the scene restarts. */
@@ -355,6 +368,7 @@ export class Robot extends Phaser.Physics.Arcade.Sprite {
     this._hpBarBg.destroy();
     this._hpBar.destroy();
     this._nameLabel.destroy();
+    this._hpText.destroy();
     super.destroy(fromScene);
   }
 }
