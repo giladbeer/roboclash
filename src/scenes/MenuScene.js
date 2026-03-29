@@ -1,13 +1,16 @@
 /**
- * MenuScene — Title screen with colour + skill picker and game-mode selection.
+ * MenuScene — Title screen with colour + skill picker, inventory display,
+ * and game-mode selection.
  *
- * Scene flow:  BootScene → MenuScene → GameScene({ mode, p1Skill, p2Skill })
+ * Scene flow:  BootScene → MenuScene → GameScene({ mode, p1Skill, p2Skill, p1Item, p2Item })
  *
  * Controls:
- *   ← / →   — cycle P1 colour / skill
- *   A / D   — cycle P2 colour / skill
+ *   ← / →    — cycle P1 colour / skill
+ *   A / D    — cycle P2 colour / skill
+ *   Z / X    — cycle P1 equipped inventory item
+ *   N / M    — cycle P2 equipped inventory item
  *   ↑ / ↓   — navigate mode options
- *   ENTER   — confirm and start
+ *   ENTER    — confirm and start
  *   1 / 2   — quick-pick mode and start immediately
  */
 
@@ -16,6 +19,8 @@ import {
   generateLaserTexture,
   generateMissileTexture,
 } from '../utils/TextureFactory.js';
+import { Inventory }   from '../utils/Inventory.js';
+import { RARITY_COLOR } from '../data/ItemPool.js';
 
 const W = 960;
 const H = 540;
@@ -92,16 +97,30 @@ const MODES = [
 
 const P1_CX      = Math.round(W * 0.27);
 const P2_CX      = Math.round(W * 0.73);
-const PICKER_Y   = 248;
-const PICKER_LY  = PICKER_Y - 30;   // colour label row
-const SKILL_NY   = PICKER_Y + 32;   // skill name row
-const SKILL_DY   = PICKER_Y + 54;   // skill description row
-const DIVIDER_Y  = PICKER_Y + 76;
+const PICKER_Y   = 230;               // colour swatch row
+const PICKER_LY  = PICKER_Y - 30;    // "P1 COLOR" label
+const SKILL_NY   = PICKER_Y + 32;    // skill name row
+const SKILL_DY   = PICKER_Y + 52;    // skill description row
+const GEAR_LY    = PICKER_Y + 76;    // "EQUIPPED GEAR" label
+const GEAR_NY    = PICKER_Y + 94;    // equipped item name + desc
+const DIVIDER_Y  = PICKER_Y + 120;   // horizontal divider
+const MODE_Y0    = DIVIDER_Y + 46;   // first mode item
+const MODE_Y1    = DIVIDER_Y + 96;   // second mode item
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /** Convert a Phaser hex number to a CSS colour string for setColor(). */
 const toCSS = hex => '#' + hex.toString(16).padStart(6, '0');
+
+/** Build a one-line summary for an inventory item, or a "none" placeholder. */
+function gearLine(item) {
+  if (!item) return { name: 'none', desc: '', color: '#334455' };
+  return {
+    name:  item.name,
+    desc:  item.desc,
+    color: RARITY_COLOR[item.rarity],
+  };
+}
 
 // ─── Class ────────────────────────────────────────────────────────────────────
 
@@ -118,6 +137,7 @@ export class MenuScene extends Phaser.Scene {
     this._buildBackground();
     this._buildTitle();
     this._buildColourPickers();
+    this._buildGearRows();
     this._buildDivider();
     this._buildModeItems();
     this._buildFooter();
@@ -144,7 +164,7 @@ export class MenuScene extends Phaser.Scene {
   // ─── Title ────────────────────────────────────────────────────────────────
 
   _buildTitle() {
-    this.add.text(W / 2, 105, 'ROBOT CLASH', {
+    this.add.text(W / 2, 96, 'ROBOT CLASH', {
       fontSize:        '72px',
       fontFamily:      'monospace',
       fontStyle:       'bold',
@@ -153,7 +173,7 @@ export class MenuScene extends Phaser.Scene {
       strokeThickness: 8,
     }).setOrigin(0.5);
 
-    this.add.text(W / 2, 178, 'choose  colour  and  mode', {
+    this.add.text(W / 2, 168, 'choose  colour  and  mode', {
       fontSize:   '14px',
       fontFamily: 'monospace',
       color:      '#334455',
@@ -163,17 +183,16 @@ export class MenuScene extends Phaser.Scene {
   // ─── Colour pickers ───────────────────────────────────────────────────────
 
   _buildColourPickers() {
-    const labStyle   = { fontSize: '12px', fontFamily: 'monospace', color: '#445566' };
-    const arrowStyle = { fontSize: '22px', fontFamily: 'monospace', color: '#3388ee' };
-    const nameStyle  = { fontSize: '19px', fontFamily: 'monospace', color: '#ddeeff' };
-    const skillNStyle = { fontSize: '14px', fontFamily: 'monospace', fontStyle: 'bold',
-                          color: '#ffffff' };
+    const labStyle    = { fontSize: '12px', fontFamily: 'monospace', color: '#445566' };
+    const arrowStyle  = { fontSize: '22px', fontFamily: 'monospace', color: '#3388ee' };
+    const nameStyle   = { fontSize: '19px', fontFamily: 'monospace', color: '#ddeeff' };
+    const skillNStyle = { fontSize: '14px', fontFamily: 'monospace', fontStyle: 'bold', color: '#ffffff' };
     const skillDStyle = { fontSize: '11px', fontFamily: 'monospace', color: '#556677' };
 
     // Thin vertical separator between P1 and P2 columns
     const sep = this.add.graphics();
     sep.lineStyle(1, 0x223344, 0.7);
-    sep.lineBetween(W / 2, PICKER_LY - 8, W / 2, SKILL_DY + 8);
+    sep.lineBetween(W / 2, PICKER_LY - 8, W / 2, GEAR_NY + 12);
 
     // ── P1 ──────────────────────────────────────────────────────────────────
     this.add.text(P1_CX, PICKER_LY, 'P1  COLOR', labStyle).setOrigin(0.5);
@@ -210,6 +229,34 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
   }
 
+  // ─── Gear / inventory rows ────────────────────────────────────────────────
+
+  _buildGearRows() {
+    const labStyle  = { fontSize: '11px', fontFamily: 'monospace', color: '#334455' };
+    const nameStyle = { fontSize: '12px', fontFamily: 'monospace', fontStyle: 'bold' };
+    const descStyle = { fontSize: '10px', fontFamily: 'monospace', color: '#445566' };
+
+    // ── P1 gear ──────────────────────────────────────────────────────────────
+    this.add.text(P1_CX, GEAR_LY, 'EQUIPPED GEAR  ‹Z/X›', labStyle).setOrigin(0.5);
+
+    const p1gear = gearLine(Inventory.getActiveP1());
+    this._p1GearName = this.add.text(P1_CX, GEAR_NY, p1gear.name, nameStyle)
+      .setOrigin(0.5)
+      .setColor(p1gear.color);
+    this._p1GearDesc = this.add.text(P1_CX, GEAR_NY + 14, p1gear.desc, descStyle)
+      .setOrigin(0.5);
+
+    // ── P2 gear ──────────────────────────────────────────────────────────────
+    this.add.text(P2_CX, GEAR_LY, 'EQUIPPED GEAR  ‹N/M›', labStyle).setOrigin(0.5);
+
+    const p2gear = gearLine(Inventory.getActiveP2());
+    this._p2GearName = this.add.text(P2_CX, GEAR_NY, p2gear.name, nameStyle)
+      .setOrigin(0.5)
+      .setColor(p2gear.color);
+    this._p2GearDesc = this.add.text(P2_CX, GEAR_NY + 14, p2gear.desc, descStyle)
+      .setOrigin(0.5);
+  }
+
   // ─── Divider ──────────────────────────────────────────────────────────────
 
   _buildDivider() {
@@ -221,16 +268,18 @@ export class MenuScene extends Phaser.Scene {
   // ─── Mode items ───────────────────────────────────────────────────────────
 
   _buildModeItems() {
+    const modeYs = [MODE_Y0, MODE_Y1];
+
     this._modeTexts = MODES.map(({ label }, i) =>
-      this.add.text(W / 2, DIVIDER_Y + 42 + i * 56, label, {
-        fontSize:   '30px',
+      this.add.text(W / 2, modeYs[i], label, {
+        fontSize:   '28px',
         fontFamily: 'monospace',
         color:      '#556677',
       }).setOrigin(0.5),
     );
 
     this._arrow = this.add.text(0, 0, '▶', {
-      fontSize:   '24px',
+      fontSize:   '22px',
       fontFamily: 'monospace',
       color:      '#3388ee',
     }).setOrigin(0.5);
@@ -241,9 +290,9 @@ export class MenuScene extends Phaser.Scene {
   // ─── Footer ───────────────────────────────────────────────────────────────
 
   _buildFooter() {
-    this.add.text(W / 2, H - 20,
-      '← → P1 color  •  A/D P2 color  •  ↑↓ mode  •  ENTER start',
-      { fontSize: '12px', fontFamily: 'monospace', color: '#223344' },
+    this.add.text(W / 2, H - 26,
+      '← → P1 color  ·  A/D P2 color  ·  Z/X P1 gear  ·  N/M P2 gear  ·  ↑↓ mode  ·  ENTER start',
+      { fontSize: '11px', fontFamily: 'monospace', color: '#223344' },
     ).setOrigin(0.5);
   }
 
@@ -277,16 +326,40 @@ export class MenuScene extends Phaser.Scene {
     this._p2SkillDesc.setText(p.skillDesc);
   }
 
+  // ─── Gear cycling ─────────────────────────────────────────────────────────
+
+  _cycleP1Gear(dir) {
+    Inventory.cycleP1(dir);
+    const g = gearLine(Inventory.getActiveP1());
+    this._p1GearName.setText(g.name).setColor(g.color);
+    this._p1GearDesc.setText(g.desc);
+  }
+
+  _cycleP2Gear(dir) {
+    Inventory.cycleP2(dir);
+    const g = gearLine(Inventory.getActiveP2());
+    this._p2GearName.setText(g.name).setColor(g.color);
+    this._p2GearDesc.setText(g.desc);
+  }
+
   // ─── Input ────────────────────────────────────────────────────────────────
 
   _setupKeys() {
     const kb = this.input.keyboard;
 
+    // Colour selection
     kb.on('keydown-LEFT',  () => this._cycleP1(-1));
     kb.on('keydown-RIGHT', () => this._cycleP1(+1));
     kb.on('keydown-A',     () => this._cycleP2(-1));
     kb.on('keydown-D',     () => this._cycleP2(+1));
 
+    // Gear / inventory selection
+    kb.on('keydown-Z', () => this._cycleP1Gear(-1));
+    kb.on('keydown-X', () => this._cycleP1Gear(+1));
+    kb.on('keydown-N', () => this._cycleP2Gear(-1));
+    kb.on('keydown-M', () => this._cycleP2Gear(+1));
+
+    // Mode selection
     kb.on('keydown-UP', () => {
       this._modeCursor = (this._modeCursor - 1 + MODES.length) % MODES.length;
       this._refreshModeCursor();
@@ -308,7 +381,6 @@ export class MenuScene extends Phaser.Scene {
     const p2 = PALETTE[this._p2Idx];
 
     // Regenerate robot/projectile textures with the chosen colours.
-    // Laser and missile use the eye colour so shots contrast with the body.
     generateRobotTexture(this, 'robot1', p1.body, p1.eye);
     generateRobotTexture(this, 'robot2', p2.body, p2.eye);
     generateLaserTexture(this, 'laser1', p1.eye);
@@ -317,10 +389,17 @@ export class MenuScene extends Phaser.Scene {
     generateMissileTexture(this, 'missile2', p2.eye);
 
     const { mode } = MODES[this._modeCursor];
+
+    // Pass both the chosen skill and the currently equipped inventory item
+    const p1Item = Inventory.getActiveP1()?.stat ?? null;
+    const p2Item = Inventory.getActiveP2()?.stat ?? null;
+
     this.scene.start('GameScene', {
       mode,
       p1Skill: p1.skill,
       p2Skill: p2.skill,
+      p1Item,
+      p2Item,
     });
   }
 }

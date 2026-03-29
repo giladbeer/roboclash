@@ -34,6 +34,8 @@ export class GameScene extends Phaser.Scene {
     this._mode      = data?.mode ?? '2p';
     this._p1Skill   = data?.p1Skill ?? {};
     this._p2Skill   = data?.p2Skill ?? {};
+    this._p1Item    = data?.p1Item  ?? null;  // equipped gear item stats (or null)
+    this._p2Item    = data?.p2Item  ?? null;
     this._aiHandler = null;
     this._gameOver  = false;
     this._lasers    = [];  // shared pool — robots push in, GameScene ticks/culls
@@ -150,10 +152,13 @@ export class GameScene extends Phaser.Scene {
     // P2 starts facing left (toward P1)
     this._robot2.setFlipX(true);
 
-    // Apply chosen skills and reset HP to the (possibly modified) max
+    // Apply chosen skill then any equipped inventory item, then reset HP
     this._robot1.applyGear(this._p1Skill);
+    if (this._p1Item) this._robot1.applyGear(this._p1Item);
     this._robot1.health = this._robot1.stats.maxHealth;
+
     this._robot2.applyGear(this._p2Skill);
+    if (this._p2Item) this._robot2.applyGear(this._p2Item);
     this._robot2.health = this._robot2.stats.maxHealth;
 
     // Ground colliders — robots stand on the ground tile
@@ -252,15 +257,13 @@ export class GameScene extends Phaser.Scene {
 
   _showEndScreen(winner) {
     // Semi-transparent overlay
-    this.add.rectangle(ARENA_W / 2, ARENA_H / 2, ARENA_W, ARENA_H, 0x000000, 0.65)
+    this.add.rectangle(ARENA_W / 2, ARENA_H / 2, ARENA_W, ARENA_H, 0x000000, 0.6)
       .setDepth(20);
 
     // Win/draw headline
-    const headline = winner
-      ? `${winner.robotName}  WINS!`
-      : 'DRAW!';
+    const headline = winner ? `${winner.robotName}  WINS!` : 'DRAW!';
 
-    this.add.text(ARENA_W / 2, ARENA_H / 2 - 70, headline, {
+    this.add.text(ARENA_W / 2, ARENA_H / 2 - 40, headline, {
       fontSize:        '54px',
       color:           winner ? '#ffdd00' : '#aaddff',
       fontFamily:      'monospace',
@@ -269,49 +272,30 @@ export class GameScene extends Phaser.Scene {
       strokeThickness: 6,
     }).setOrigin(0.5).setDepth(21);
 
-    // Sub-text
-    const sub = winner
-      ? `${winner.robotName} robot is victorious`
-      : 'Both robots destroyed simultaneously';
+    // "Collecting rewards" sub-text for winners
+    if (winner) {
+      const collecting = this.add.text(
+        ARENA_W / 2, ARENA_H / 2 + 30,
+        'Collecting battle rewards...',
+        { fontSize: '16px', color: '#445566', fontFamily: 'monospace' },
+      ).setOrigin(0.5).setDepth(21);
 
-    this.add.text(ARENA_W / 2, ARENA_H / 2, sub, {
-      fontSize:   '20px',
-      color:      '#cccccc',
-      fontFamily: 'monospace',
-    }).setOrigin(0.5).setDepth(21);
+      this.tweens.add({ targets: collecting, alpha: 0.3, duration: 600, yoyo: true, repeat: -1 });
+    }
 
-    const promptStyle = { fontSize: '17px', color: '#88bbff', fontFamily: 'monospace' };
+    // After a short pause, hand off to AwardScene
+    const winnerSlot = winner === this._robot1 ? 'p1'
+                     : winner === this._robot2 ? 'p2'
+                     : null;
 
-    // Blinking "play again" prompt
-    const restartPrompt = this.add.text(
-      ARENA_W / 2, ARENA_H / 2 + 72,
-      '[ SPACE  —  Play  Again ]',
-      promptStyle,
-    ).setOrigin(0.5).setDepth(21);
-
-    this.tweens.add({
-      targets: restartPrompt, alpha: 0.15, duration: 550, yoyo: true, repeat: -1,
-    });
-
-    // Menu prompt
-    this.add.text(
-      ARENA_W / 2, ARENA_H / 2 + 104,
-      '[ ESC  —  Main  Menu ]',
-      { ...promptStyle, color: '#557799' },
-    ).setOrigin(0.5).setDepth(21);
-
-    // SPACE → restart same mode with same skills
-    this.input.keyboard.once('keydown-SPACE', () => {
-      this.scene.start('GameScene', {
-        mode:     this._mode,
-        p1Skill:  this._p1Skill,
-        p2Skill:  this._p2Skill,
+    this.time.delayedCall(1600, () => {
+      this.scene.start('AwardScene', {
+        winner:     winnerSlot,
+        winnerName: winner?.robotName ?? null,
+        mode:       this._mode,
+        p1Skill:    this._p1Skill,
+        p2Skill:    this._p2Skill,
       });
-    });
-
-    // ESC → back to menu
-    this.input.keyboard.once('keydown-ESC', () => {
-      this.scene.start('MenuScene');
     });
   }
 

@@ -5,9 +5,10 @@
  * Scenes run in order: BootScene (creates textures) → GameScene (gameplay).
  */
 
-import { BootScene } from './scenes/BootScene.js';
-import { MenuScene } from './scenes/MenuScene.js';
-import { GameScene } from './scenes/GameScene.js';
+import { BootScene }  from './scenes/BootScene.js';
+import { MenuScene }  from './scenes/MenuScene.js';
+import { GameScene }  from './scenes/GameScene.js';
+import { AwardScene } from './scenes/AwardScene.js';
 
 const config = {
   type: Phaser.AUTO,
@@ -21,7 +22,7 @@ const config = {
       debug: false,         // set true to see physics hitboxes
     },
   },
-  scene: [BootScene, MenuScene, GameScene],
+  scene: [BootScene, MenuScene, GameScene, AwardScene],
 };
 
 // Game singleton — no need to store a reference for the MVP
