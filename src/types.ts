@@ -71,6 +71,12 @@ export interface AwardSceneData {
   p2Skill:    GearDelta;
 }
 
+export interface InventorySceneData {
+  slot:      PlayerSlot;
+  bodyColor: number;
+  eyeColor:  number;
+}
+
 // ─── Projectile interface (Laser + Missile share this shape for CombatSystem) ─
 
 import type Phaser from 'phaser';

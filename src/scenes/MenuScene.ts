@@ -110,6 +110,16 @@ export class MenuScene extends Phaser.Scene {
     this._buildModeItems();
     this._buildFooter();
     this._setupKeys();
+
+    // Refresh gear display when returning from InventoryScene
+    this.events.on('resume', () => {
+      const p1 = gearLine(Inventory.getActiveP1());
+      this._p1GearName.setText(p1.name).setColor(p1.color);
+      this._p1GearDesc.setText(p1.desc);
+      const p2 = gearLine(Inventory.getActiveP2());
+      this._p2GearName.setText(p2.name).setColor(p2.color);
+      this._p2GearDesc.setText(p2.desc);
+    });
   }
 
   private _buildBackground(): void {
@@ -225,7 +235,7 @@ export class MenuScene extends Phaser.Scene {
 
   private _buildFooter(): void {
     this.add.text(W / 2, H - 26,
-      '← → P1 color  ·  A/D P2 color  ·  Z/X P1 gear  ·  N/M P2 gear  ·  ↑↓ mode  ·  ENTER start',
+      '← → P1 color  ·  A/D P2 color  ·  Z/X P1 gear  ·  E P1 inv  ·  N/M P2 gear  ·  O P2 inv  ·  ↑↓ mode  ·  ENTER start',
       { fontSize: '11px', fontFamily: 'monospace', color: '#223344' },
     ).setOrigin(0.5);
   }
@@ -290,6 +300,18 @@ export class MenuScene extends Phaser.Scene {
     kb.on('keydown-DOWN', () => {
       this._modeCursor = (this._modeCursor + 1) % MODES.length;
       this._refreshModeCursor();
+    });
+
+    kb.on('keydown-E', () => {
+      const p = PALETTE[this._p1Idx];
+      this.scene.pause();
+      this.scene.launch('InventoryScene', { slot: 0, bodyColor: p.body, eyeColor: p.eye });
+    });
+
+    kb.on('keydown-O', () => {
+      const p = PALETTE[this._p2Idx];
+      this.scene.pause();
+      this.scene.launch('InventoryScene', { slot: 1, bodyColor: p.body, eyeColor: p.eye });
     });
 
     kb.on('keydown-ENTER', () => this._confirm());
